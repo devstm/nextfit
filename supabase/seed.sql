@@ -638,3 +638,52 @@ VALUES
  extensions.ST_MakePoint(13.4050, 52.5200)::extensions.geography,
  'Berlin', 'DE',
  75.00, 'EUR', true, true);
+
+-- ============================================================
+-- Testimonials seed data
+-- ============================================================
+INSERT INTO public.testimonials (author_name, author_role, content, rating, is_featured, trainer_id)
+VALUES
+('Jessica Martinez', 'Lost 15kg in 4 months',
+ 'NextFit matched me with the perfect trainer for my weight loss journey. The Deep Search understood exactly what I needed — a patient coach who specializes in postpartum fitness.',
+ 5, true, (SELECT id FROM public.trainer_profiles WHERE display_name = 'Fatima Hassan')),
+
+('David Chen', 'Marathon Runner',
+ 'I was looking for someone to help me train for my first marathon. Within seconds, NextFit found me a running specialist in my city. Best investment in my health ever.',
+ 5, true, NULL),
+
+('Amara Okonkwo', 'Recovering from ACL Surgery',
+ 'After my knee surgery, I needed a rehabilitation specialist who understood my limitations. NextFit connected me with Emma in London and she has been incredible.',
+ 5, true, (SELECT id FROM public.trainer_profiles WHERE display_name = 'Emma Williams')),
+
+('Ryan Brooks', 'Fitness Beginner',
+ 'As someone who had never stepped foot in a gym, I was intimidated. NextFit found me a beginner-friendly trainer who made the whole experience welcoming and fun.',
+ 4, true, NULL),
+
+('Sophia Wagner', 'Yoga Enthusiast',
+ 'The platform recommended Priya for my yoga practice and it was a perfect match. Love the intelligent search feature!',
+ 5, false, (SELECT id FROM public.trainer_profiles WHERE display_name = 'Priya Patel')),
+
+('Marcus Johnson', 'Bodybuilding Competitor',
+ 'Great platform for finding specialized trainers. Found an experienced bodybuilding coach quickly.',
+ 4, false, NULL);
+
+-- ============================================================
+-- Pricing plans seed data
+-- ============================================================
+INSERT INTO public.pricing_plans (name, display_name, description, price_monthly, price_yearly, currency, features, is_popular, sort_order)
+VALUES
+('basic', 'Basic', 'Get started with trainer discovery',
+ 0, 0, 'USD',
+ '["10 Deep Search queries per month", "Browse trainer profiles", "View trainer ratings", "Email support"]'::jsonb,
+ false, 0),
+
+('premium', 'Premium', 'Everything you need to find and work with the best trainers',
+ 29.99, 299.99, 'USD',
+ '["Unlimited Deep Search queries", "Direct trainer messaging", "Priority matching", "Booking & scheduling", "Workout plan sharing", "Priority support"]'::jsonb,
+ true, 1),
+
+('ultimate', 'Ultimate', 'For serious athletes and fitness enthusiasts',
+ 79.99, 799.99, 'USD',
+ '["Everything in Premium", "AI-powered progress tracking", "Multi-trainer management", "Video consultations", "Nutrition plan integration", "Dedicated account manager", "24/7 phone support"]'::jsonb,
+ false, 2);
