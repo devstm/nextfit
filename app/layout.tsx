@@ -9,8 +9,9 @@ const defaultUrl = process.env.VERCEL_URL
 
 export const metadata: Metadata = {
   metadataBase: new URL(defaultUrl),
-  title: "Next.js and Supabase Starter Kit",
-  description: "The fastest way to build apps with Next.js and Supabase",
+  title: "Nexfiit — Find Your Perfect Personal Trainer",
+  description:
+    "AI-powered fitness platform connecting you with the ideal personal trainer through Deep Search intent-based matching.",
 };
 
 const geistSans = Geist({

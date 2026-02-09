@@ -97,6 +97,9 @@ Migrations live in `supabase/migrations/` and are applied with `npx supabase db 
 
 - `00001_create_trainer_profiles.sql` — `trainer_profiles` table with PostGIS, RLS, indexes, and `updated_at` trigger.
 - `00002_create_user_profiles.sql` — `user_profiles` table with fitness data, body metrics, PostGIS location, RLS, and indexes.
+- `00003_create_testimonials.sql` — `testimonials` table for landing page social proof. RLS allows `anon` + `authenticated` SELECT.
+- `00004_create_pricing_plans.sql` — `pricing_plans` table for landing page pricing section. RLS allows `anon` + `authenticated` SELECT.
+- `00005_allow_anon_trainer_select.sql` — Adds `anon` SELECT policy on `trainer_profiles` (restricted to `is_available = true AND is_verified = true`) for the public landing page trainer showcase.
 
 ### `trainer_profiles` Table
 
@@ -121,7 +124,7 @@ Migrations live in `supabase/migrations/` and are applied with `npx supabase db 
 | `created_at` | timestamptz | auto |
 | `updated_at` | timestamptz | auto via trigger |
 
-**RLS policies:** authenticated users can SELECT all profiles; INSERT/UPDATE/DELETE restricted to own profile (`auth.uid() = user_id`). `is_verified` cannot be changed by the profile owner.
+**RLS policies:** authenticated users can SELECT all profiles; `anon` users can SELECT where `is_available = true AND is_verified = true` (for the public landing page); INSERT/UPDATE/DELETE restricted to own profile (`auth.uid() = user_id`). `is_verified` cannot be changed by the profile owner.
 
 **Indexes:** GiST on `location`, GIN on `specializations`, partial on `is_available = true`.
 
@@ -152,6 +155,46 @@ Migrations live in `supabase/migrations/` and are applied with `npx supabase db 
 **RLS policies:** authenticated users can SELECT all profiles; INSERT/UPDATE/DELETE restricted to own profile (`auth.uid() = user_id`).
 
 **Indexes:** GiST on `location`, GIN on `fitness_goals`.
+
+### `testimonials` Table
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | uuid PK | auto-generated |
+| `author_name` | text | required |
+| `author_role` | text | e.g. "Lost 15kg in 4 months" |
+| `author_avatar_url` | text | |
+| `content` | text | required |
+| `rating` | integer | 1-5 |
+| `is_featured` | boolean | default false, controls landing page display |
+| `trainer_id` | uuid FK → trainer_profiles | nullable, on delete set null |
+| `created_at` | timestamptz | auto |
+
+**RLS policies:** `anon` + `authenticated` can SELECT (public content). No user-facing write policies (admin-managed).
+
+**Indexes:** partial on `is_featured = true`, on `rating desc`.
+
+### `pricing_plans` Table
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | uuid PK | auto-generated |
+| `name` | text | unique, e.g. `basic`, `premium`, `ultimate` |
+| `display_name` | text | required |
+| `description` | text | |
+| `price_monthly` | numeric(10,2) | >= 0 |
+| `price_yearly` | numeric(10,2) | nullable, >= 0 |
+| `currency` | text | 3-char ISO code, default `USD` |
+| `features` | jsonb | array of feature strings |
+| `is_popular` | boolean | default false, highlights "Most Popular" badge |
+| `sort_order` | integer | display ordering |
+| `is_active` | boolean | default true |
+| `created_at` | timestamptz | auto |
+| `updated_at` | timestamptz | auto via trigger |
+
+**RLS policies:** `anon` + `authenticated` can SELECT (public content). No user-facing write policies (admin-managed).
+
+**Indexes:** partial on `sort_order where is_active = true`.
 
 ## Supabase Edge Functions
 
@@ -190,9 +233,27 @@ Auth: reads `Authorization: Bearer <jwt>` header, creates a Supabase client scop
 
 Location input: `{"lat": 40.71, "lng": -74.00}` → converted to WKT `POINT(-74.00 40.71)` for PostGIS.
 
+### Landing Page
+
+- **Route:** `/` — Public Server Component page (`app/page.tsx`). Fetches trainers, testimonials, and pricing plans from Supabase in parallel via `Promise.all`.
+- **Components** live in `components/landing/`:
+  - `navbar.tsx` — Sticky nav with Nexfiit brand, ThemeSwitcher, and AuthButton (Server Component).
+  - `hero-section.tsx` — Headline, subtext, and Deep Search demo input (Server Component wrapping Client Component).
+  - `deep-search-demo.tsx` — **Client Component** with animated cycling placeholder text and form submission to `/trainers?q=...`.
+  - `features-section.tsx` — 3-column feature cards with Lucide icons: Deep Search, Smart Matching, Book & Train (Server Component).
+  - `how-it-works-section.tsx` — 3-step numbered flow (Server Component).
+  - `trainer-showcase-section.tsx` — Grid of 6 top verified trainers from DB (Server Component).
+  - `trainer-showcase-card.tsx` — Simplified trainer card for landing page, no "use client" (Server Component).
+  - `testimonials-section.tsx` — Grid of 4 featured testimonials with star ratings (Server Component).
+  - `testimonial-card.tsx` — Single testimonial card (Server Component).
+  - `pricing-section.tsx` — **Client Component** with monthly/yearly toggle and pricing cards.
+  - `cta-section.tsx` — Full-width CTA banner with sign-up buttons (Server Component).
+  - `footer.tsx` — Multi-column footer with links (Server Component).
+- **Data queries:** Trainer showcase uses `is_available = true AND is_verified = true`, ordered by `experience_years desc`. Testimonials filtered by `is_featured = true`. Pricing plans filtered by `is_active = true`, ordered by `sort_order`.
+
 ### Trainer Discovery Page
 
-- **Route:** `/protected/trainers` — Server Component page that renders the `<TrainerDiscovery />` client component.
+- **Route:** `/trainers` — Server Component page that renders the `<TrainerDiscovery />` client component.
 - **`components/trainer-discovery.tsx`** — Client Component with filter bar (search, specialization, city, country, rate range, experience range), results grid, and pagination. Fetches data from the `trainer-profile` Edge Function via raw `fetch`.
 - **`components/trainer-card.tsx`** — Displays a trainer profile card with avatar initial, name, location, bio, specialization badges, experience, and hourly rate.
 
@@ -239,7 +300,7 @@ Pure TypeScript modules with no Deno-specific dependencies (testable with Vitest
 
 ## Seed Data
 
-`supabase/seed.sql` populates 50 fake trainer profiles (applied automatically by `npx supabase db reset`). Covers 45 distinct specializations across 30+ cities in 20+ countries. Notable profiles for testing:
+`supabase/seed.sql` populates 50 fake trainer profiles, 6 testimonials (4 featured), and 3 pricing plans (applied automatically by `npx supabase db reset`). Covers 45 distinct specializations across 30+ cities in 20+ countries. Notable profiles for testing:
 
 - **#1 Sarah Johnson** — weight_loss, New York, $85/hr (good test for "lose weight in New York")
 - **#5 Emma Williams** — rehabilitation, London, $75/hr (good test for "rehab in London")
@@ -249,3 +310,7 @@ Pure TypeScript modules with no Deno-specific dependencies (testable with Vitest
 - **#35, #36** — unavailable trainers (test availability filter)
 - **#37 Tyler Green** — 0 years experience (test beginner matching)
 - **#50 Katarina Muller** — 7 specializations (test multi-specialization scoring)
+
+**Testimonials:** 6 entries (4 featured). Featured testimonials reference trainers Fatima Hassan and Emma Williams. Used on the landing page.
+
+**Pricing Plans:** 3 tiers — Basic ($0/mo), Premium ($29.99/mo, `is_popular = true`), Ultimate ($79.99/mo). Each with a `features` jsonb array.
